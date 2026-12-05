@@ -85,9 +85,11 @@ echo "::endgroup::"
 echo "::group::bun build --compile"
 # --single builds the host's linux-arm64 target; --skip-install keeps the
 # swapped assets (build.ts would otherwise reinstall the platform packages).
+# --skip-ripgrep keeps the glibc ripgrep build.ts would embed out of the binary;
+# Android cannot run it (opencode-0003 makes it use Termux's rg instead).
 (cd "$SRC/packages/cli" \
   && OPENCODE_VERSION="$VERSION" OPENCODE_CHANNEL=latest OPENCODE_TERMUX_BUN="$BUN" \
-     bun script/build.ts --single --skip-install)
+     bun script/build.ts --single --skip-install --skip-ripgrep)
 echo "::endgroup::"
 
 CANDIDATE="$DIST/.opencode.new"
