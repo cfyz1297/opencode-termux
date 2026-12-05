@@ -1,16 +1,16 @@
 diff --git a/packages/core/src/ripgrep/binary.ts b/packages/core/src/ripgrep/binary.ts
-index 4ca73e8..558a0b6 100644
+index 8e40b0e..d4d2c75 100644
 --- a/packages/core/src/ripgrep/binary.ts
 +++ b/packages/core/src/ripgrep/binary.ts
-@@ -101,6 +101,11 @@ export namespace RipgrepBinary {
-             const target = path.join(global.bin, `rg${process.platform === "win32" ? ".exe" : ""}`)
-             if (yield* fs.isFile(target).pipe(Effect.orDie)) return target
+@@ -119,6 +119,11 @@ export namespace RipgrepBinary {
+           if (found) return found
+           if (bundled) return yield* installBundled(bundled)
  
-+            // opencode-termux: ripgrep's release builds need glibc, which Android
-+            // does not have. install.sh installs Termux's own.
-+            if (process.env.PREFIX?.startsWith("/data/data/"))
-+              throw new Error("ripgrep is not installed; install it with: pkg install ripgrep")
++          // opencode-termux: ripgrep's release builds need glibc, which Android
++          // does not have. install.sh installs Termux's own.
++          if (process.env.PREFIX?.startsWith("/data/data/"))
++            throw new Error("ripgrep is not installed; install it with: pkg install ripgrep")
 +
-             const platformKey = `${process.arch}-${process.platform}` as keyof typeof PLATFORM
-             const config = PLATFORM[platformKey]
-             if (!config) throw new Error(`unsupported platform for ripgrep: ${platformKey}`)
+           // ripgrep's glibc build can't run on musl, so musl arm64 machines, found by their loader, take the musl one.
+           const musl =
+             process.platform === "linux" &&

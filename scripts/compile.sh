@@ -95,10 +95,11 @@ echo "::endgroup::"
 
 echo "::group::bun build --compile"
 # --single builds the host's linux-arm64 target; --skip-install keeps the
-# swapped assets (build.ts would otherwise reinstall the platform packages).
+# swapped assets (build.ts would otherwise reinstall the platform packages);
+# --skip-ripgrep omits the bundled glibc rg so Termux's own ripgrep is used.
 (cd "$SRC/packages/cli" \
   && OPENCODE_VERSION="$VERSION" OPENCODE_CHANNEL=latest OPENCODE_TERMUX_BUN="$BUN" \
-     bun script/build.ts --single --skip-install)
+     bun script/build.ts --single --skip-install --skip-ripgrep)
 echo "::endgroup::"
 
 CANDIDATE="$DIST/.opencode.new"
