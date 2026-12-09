@@ -1,0 +1,17 @@
+name: schedule-probe
+
+# Temporary: shows whether GitHub still delivers `schedule` events to this
+# repository. No build, no permissions; deleted once it has answered.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "schedule delivered at $(date -u +%FT%TZ)"
