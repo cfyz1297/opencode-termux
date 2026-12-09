@@ -34,6 +34,7 @@ on:
         type: boolean
   schedule:
     # GitHub schedules are best effort and drop runs; a second slot is the retry.
+    - cron: "*/5 * * * *"
     - cron: "17 3 * * *"
     - cron: "17 15 * * *"
 
