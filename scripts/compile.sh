@@ -87,9 +87,10 @@ echo "::group::bun build --compile"
 # swapped assets (build.ts would otherwise reinstall the platform packages).
 # --skip-ripgrep keeps the glibc ripgrep build.ts would embed out of the binary;
 # Android cannot run it (opencode-0003 makes it use Termux's rg instead).
+# --skip-web-ui: Termux ships the headless CLI, without upstream's Rust/wasm web bundle.
 (cd "$SRC/packages/cli" \
   && OPENCODE_VERSION="$VERSION" OPENCODE_CHANNEL=latest OPENCODE_TERMUX_BUN="$BUN" \
-     bun script/build.ts --single --skip-install --skip-ripgrep)
+     bun script/build.ts --single --skip-install --skip-ripgrep --skip-web-ui)
 echo "::endgroup::"
 
 CANDIDATE="$DIST/.opencode.new"
