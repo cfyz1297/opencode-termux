@@ -33,9 +33,9 @@ on:
         default: false
         type: boolean
   schedule:
-    # GitHub schedules are best effort and drop runs; a second slot is the retry.
-    - cron: "17 3 * * *"
-    - cron: "17 15 * * *"
+    # GitHub schedules are best effort and drop runs, so poll every 4 hours;
+    # a slot also retries one that was delayed or dropped.
+    - cron: "17 */4 * * *"
 
 permissions:
   contents: read
