@@ -24,7 +24,13 @@ VERSION="${VERSION#v}"
 }
 
 # An annotated tag lists its commit as the peeled refs/tags/vX^{} entry.
-REFS="$(git ls-remote "https://github.com/$REPO.git" "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}")"
+# GitHub's TLS handshake drops on CI runners now and then; retry before giving up.
+REFS=""
+for attempt in 1 2 3 4 5; do
+  REFS="$(timeout 60 git ls-remote "https://github.com/$REPO.git" "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}")" && break
+  [ "$attempt" -lt 5 ] || { echo "fetch-source: git ls-remote failed for v$VERSION" >&2; exit 1; }
+  sleep "$((attempt * 10))"
+done
 COMMIT="$(awk '$2 ~ /\^\{\}$/ {print $1}' <<<"$REFS")"
 [ -n "$COMMIT" ] || COMMIT="$(awk '{print $1; exit}' <<<"$REFS")"
 [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || {

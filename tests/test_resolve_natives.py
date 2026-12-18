@@ -9,7 +9,9 @@ import pathlib
 import sys
 import tarfile
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -203,6 +205,20 @@ class ResolveTests(unittest.TestCase):
         del net.tags[("sursaone/bun-pty", "v0.4.11")]
         with self.assertRaisesRegex(resolver.ResolveError, "v0.4.11 not found in sursaone/bun-pty"):
             self.resolve(net=net)
+
+    def test_tag_commit_retries_a_dropped_github_connection(self):
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            if len(calls) == 1:
+                raise resolver.subprocess.CalledProcessError(128, args)
+            return types.SimpleNamespace(stdout="1" * 40 + "\trefs/tags/v1.0.0\n")
+
+        with mock.patch.object(resolver.subprocess, "run", side_effect=run), \
+                mock.patch.object(resolver.time, "sleep"):
+            self.assertEqual(resolver.Network().tag_commit("anomalyco/opencode", "v1.0.0"), "1" * 40)
+        self.assertEqual(len(calls), 2)
 
     def test_zig_built_components_say_which_zig(self):
         doc = self.resolve()

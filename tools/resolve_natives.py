@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -134,9 +135,17 @@ class Network:
             return Path(out.name).read_bytes()
 
     def tag_commit(self, repo: str, tag: str) -> str:
-        refs = subprocess.run(
-            ["git", "ls-remote", f"https://github.com/{repo}.git", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
-            check=True, capture_output=True, text=True).stdout
+        # GitHub's TLS handshake drops on CI runners now and then; retry before giving up.
+        for attempt in range(5):
+            try:
+                refs = subprocess.run(
+                    ["git", "ls-remote", f"https://github.com/{repo}.git", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
+                    check=True, capture_output=True, text=True, timeout=60).stdout
+                break
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                if attempt == 4:
+                    raise
+                time.sleep(10 * (attempt + 1))
         lines = [line.split() for line in refs.splitlines() if line.strip()]
         # An annotated tag lists its commit as the peeled refs/tags/X^{} entry.
         peeled = [sha for sha, ref in lines if ref.endswith("^{}")]
