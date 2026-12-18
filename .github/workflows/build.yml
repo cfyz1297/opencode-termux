@@ -5,7 +5,9 @@ name: build
 #   resolve -- picks the OpenCode version and the release tag (vX.Y.Z, or
 #              vX.Y.Z-rN for a manual re-cut after toolchain changes) and
 #              decides whether anything new needs to be released.
-#   tests   -- Python and shell regression tests; pull requests stop here.
+#   tests   -- Python and shell regression tests.
+#   web     -- builds the version-matched Rune Wasm assets on x64 when needed.
+#              Internal PR branches prefixed ci/bionic- opt in to a non-publishing build.
 #   bionic  -- ARM64 runner + pinned termux-docker. Reads which native
 #              dependencies and Bun the OpenCode version uses from its bun.lock
 #              and package.json, builds the Bionic native assets in Termux,
@@ -106,10 +108,45 @@ jobs:
           persist-credentials: false
       - run: make test
 
-  bionic:
+  web:
     needs: [resolve, tests]
     if: >-
-      github.event_name != 'pull_request' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'ci/bionic-'))) &&
+      (github.event_name != 'schedule' || needs.resolve.outputs.unreleased == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      rune: ${{ steps.web.outputs.rune }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Rune Web from the resolved source
+        id: web
+        env:
+          OPENCODE_VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          make fetch-source VERSION="$OPENCODE_VERSION"
+          bash scripts/build-rune-web.sh work/upstream/opencode-src work/rune-web
+          if [ -f work/rune-web.source.json ]; then
+            echo "rune=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload version-matched Rune Web
+        if: steps.web.outputs.rune == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rune-web
+          path: |
+            work/rune-web/
+            work/rune-web.source.json
+          retention-days: 3
+          if-no-files-found: error
+
+  bionic:
+    needs: [resolve, tests, web]
+    if: >-
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'ci/bionic-'))) &&
       (github.event_name != 'schedule' || needs.resolve.outputs.unreleased == 'true')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
@@ -168,6 +205,13 @@ jobs:
             work/native
             work/android-ndk
           key: ${{ steps.natives.outputs.cache-primary-key }}
+
+      - name: Download version-matched Rune Web
+        if: needs.web.outputs.rune == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rune-web
+          path: work
 
       # Upstream's install scripts run node-gyp, which needs a current Node.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -231,6 +275,8 @@ jobs:
           assert doc["source"]["tag"] == "v" + doc["opencode"], doc
           assert doc["native_assets"]["result"] == "pass", doc
           assert doc["tui_smoke"] == "pass", doc
+          if doc.get("rune_web"):
+              assert doc["smoke"]["rune_web"] == "pass", doc
           assert doc["release_eligible"] is True, doc
           print(json.dumps(doc, indent=2))
           PY

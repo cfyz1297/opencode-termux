@@ -45,6 +45,23 @@ HOST_VERSION="$("$HOST_BUN" --version)"
 }
 VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$SOURCE_JSON")"
 
+RUNE_WEB=false
+if grep -Fqs 'Rune Web bundle not found' "$SOURCE/packages/cli/script/app-assets.ts"; then
+  if [ -z "${OPENCODE_WEB_DIR:-}" ]; then
+    OPENCODE_WEB_DIR="$ROOT/work/rune-web"
+    cmp -s "$SOURCE_JSON" "$OPENCODE_WEB_DIR.source.json" || {
+      echo "compile: build Rune Web for this source first (scripts/build-rune-web.sh)" >&2
+      exit 1
+    }
+  fi
+  OPENCODE_WEB_DIR="$(realpath "$OPENCODE_WEB_DIR")"
+  for asset in index.html boot.js app.js app_bg.wasm; do
+    [ -s "$OPENCODE_WEB_DIR/$asset" ] || { echo "compile: missing Rune Web asset: $asset" >&2; exit 1; }
+  done
+  export OPENCODE_WEB_DIR
+  RUNE_WEB=true
+fi
+
 echo "::group::Patch OpenCode $VERSION"
 rm -rf "$SRC"
 cp -a "$SOURCE" "$SRC"
@@ -87,10 +104,9 @@ echo "::group::bun build --compile"
 # swapped assets (build.ts would otherwise reinstall the platform packages).
 # --skip-ripgrep keeps the glibc ripgrep build.ts would embed out of the binary;
 # Android cannot run it (opencode-0003 makes it use Termux's rg instead).
-# --skip-web-ui: Termux ships the headless CLI, without upstream's Rust/wasm web bundle.
 (cd "$SRC/packages/cli" \
   && OPENCODE_VERSION="$VERSION" OPENCODE_CHANNEL=latest OPENCODE_TERMUX_BUN="$BUN" \
-     bun script/build.ts --single --skip-install --skip-ripgrep --skip-web-ui)
+     bun script/build.ts --single --skip-install --skip-ripgrep)
 echo "::endgroup::"
 
 CANDIDATE="$DIST/.opencode.new"
@@ -108,9 +124,9 @@ python3 "$ROOT/tools/audit_native_assets.py" "$WORK/opencode.graph" \
     exit 1
   }
 
-python3 - "$DIST/compile.json" "$ROOT" "$SOURCE_JSON" "$CANDIDATE" "$BUN" "$HOST_BUN" "$WORK" "$NATIVES" <<'PY'
+python3 - "$DIST/compile.json" "$ROOT" "$SOURCE_JSON" "$CANDIDATE" "$BUN" "$HOST_BUN" "$WORK" "$NATIVES" "$RUNE_WEB" <<'PY'
 import hashlib, json, pathlib, sys
-out, root, source, candidate, bun, host_bun, work, natives = sys.argv[1:]
+out, root, source, candidate, bun, host_bun, work, natives, rune_web = sys.argv[1:]
 root, work = pathlib.Path(root), pathlib.Path(work)
 sha = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 load = lambda p: json.loads(pathlib.Path(p).read_text())
@@ -125,6 +141,7 @@ def bun_info(key, path):
 src = load(source)
 doc = {
     "opencode": src["version"],
+    "rune_web": rune_web == "true",
     "tag_name": "v" + src["version"],
     "source": src,
     "output_sha256": sha(candidate),

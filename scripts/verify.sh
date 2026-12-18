@@ -43,8 +43,12 @@ REPORTED="$("$CANDIDATE" --version)"
   > "$WORK/opentui-smoke.log" 2>&1 || fail "libopentui.so does not load" "$WORK/opentui-smoke.log"
 "$ROOT/work/bun-android/bun" "$ROOT/tools/iroh_smoke.ts" "$ROOT/work/native/iroh/libiroh.node" \
   > "$WORK/iroh-smoke.log" 2>&1 || fail "the iroh addon does not load" "$WORK/iroh-smoke.log"
-python3 "$ROOT/tools/serve_smoke.py" "$CANDIDATE" 120 > "$WORK/fff-smoke.log" 2>&1 ||
-  fail "file search through the server failed" "$WORK/fff-smoke.log"
+SERVE_ARGS=()
+if python3 -c 'import json, sys; sys.exit(not json.load(open(sys.argv[1])).get("rune_web"))' "$DIST/compile.json"; then
+  SERVE_ARGS+=(--rune-web)
+fi
+python3 "$ROOT/tools/serve_smoke.py" "$CANDIDATE" 120 "${SERVE_ARGS[@]}" > "$WORK/fff-smoke.log" 2>&1 ||
+  fail "server smoke test failed" "$WORK/fff-smoke.log"
 python3 "$ROOT/tools/tui_smoke.py" "$CANDIDATE" "$SMOKE_SECONDS" > "$WORK/tui-smoke.log" 2>&1 ||
   fail "the TUI did not render" "$WORK/tui-smoke.log"
 
@@ -61,6 +65,8 @@ python3 - "$DIST/compile.json" "$DIST/build-manifest.json.new" <<'PY'
 import json, sys
 doc = json.load(open(sys.argv[1]))
 doc["smoke"] = {"version": "pass", "opentui": "pass", "iroh": "pass", "file_search": "pass", "pty": "pass"}
+if doc.get("rune_web"):
+    doc["smoke"]["rune_web"] = "pass"
 doc["tui_smoke"] = "pass"
 doc["structurally_verified"] = doc["native_assets"].get("result") == "pass"
 doc["release_eligible"] = doc["structurally_verified"]
