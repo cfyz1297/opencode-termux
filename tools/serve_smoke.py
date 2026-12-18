@@ -10,7 +10,7 @@ OpenCode 2 only searches with FFF inside a repository and uses ripgrep
 elsewhere, so the project is a git repository, the server has to report it as
 one, and it has to survive the search and its own shutdown.
 
-  serve_smoke.py OPENCODE [TIMEOUT_SECONDS]
+  serve_smoke.py OPENCODE [TIMEOUT_SECONDS] [--rune-web]
 """
 
 from __future__ import annotations
@@ -46,6 +46,8 @@ def main() -> int:
         return 2
     binary = os.path.abspath(sys.argv[1])
     timeout = float(sys.argv[2]) if len(sys.argv) > 2 else 60
+    rune_web = "--rune-web" in sys.argv[3:]
+    web_ok = not rune_web
     git = shutil.which("git")
     if git is None:
         print("serve_smoke: git is required: OpenCode only searches with FFF in a repository", file=sys.stderr)
@@ -71,14 +73,17 @@ def main() -> int:
         credentials = base64.b64encode(f"opencode:{password}".encode()).decode()
         port = free_port()
 
-        def get(path: str, **params: str) -> str:
+        def get_bytes(path: str, **params: str) -> bytes:
             query = urllib.parse.urlencode({**params, "location[directory]": project})
             request = urllib.request.Request(
                 f"http://127.0.0.1:{port}{path}?{query}",
                 headers={"Authorization": f"Basic {credentials}"},
             )
             with urllib.request.urlopen(request, timeout=10) as response:
-                return response.read().decode("utf-8", "replace")
+                return response.read()
+
+        def get(path: str, **params: str) -> str:
+            return get_bytes(path, **params).decode("utf-8", "replace")
 
         log_path = os.path.join(tmp, "serve.log")
         vcs = None
@@ -106,8 +111,13 @@ def main() -> int:
                     try:
                         projects = json.loads(get("/api/project"))
                         vcs = next((p.get("vcs") for p in projects if p.get("canonical") == project), None)
+                        if rune_web:
+                            web_ok = ("<html" in get("/").lower() and
+                                      get_bytes("/app_bg.wasm").startswith(b"\x00asm"))
+                            if not web_ok:
+                                error = "Rune Web HTML or Wasm is not served by the compiled binary"
                     except (urllib.error.URLError, ConnectionError, TimeoutError, ValueError) as exc:
-                        error = f"could not list projects: {exc}"
+                        error = f"could not verify projects or Rune Web: {exc}"
                     # A destroyed handle or a stray pointer can crash after the response.
                     time.sleep(1)
             finally:
@@ -130,9 +140,10 @@ def main() -> int:
             error = f"the server exited ({exited}) during the search"
         elif found and crashed:
             error = f"the server crashed on shutdown ({server.returncode})"
-        ok = found and vcs == "git" and exited is None and not crashed
+        ok = found and vcs == "git" and exited is None and not crashed and web_ok
         print(json.dumps({
-            "file_search": "pass" if ok else "fail",
+            "file_search": "pass" if found and vcs == "git" and not crashed else "fail",
+            "rune_web": ("pass" if web_ok else "fail") if rune_web else "not_applicable",
             "vcs": vcs,
             "server_exited_early": exited,
             "shutdown": server.returncode,
