@@ -1,5 +1,5 @@
 diff --git a/packages/cli/src/commands/handlers/upgrade.ts b/packages/cli/src/commands/handlers/upgrade.ts
-index af7c221..3a857dd 100644
+index b29b593..ecf512e 100644
 --- a/packages/cli/src/commands/handlers/upgrade.ts
 +++ b/packages/cli/src/commands/handlers/upgrade.ts
 @@ -5,6 +5,7 @@ import { Runtime } from "../../framework/runtime"
@@ -10,7 +10,7 @@ index af7c221..3a857dd 100644
  import { stripVTControlCharacters } from "node:util"
  
  export default Runtime.handler(
-@@ -22,7 +23,8 @@ export default Runtime.handler(
+@@ -23,7 +24,8 @@ export default Runtime.handler(
        log.info(`Using method: ${method}`)
        const target = Option.getOrUndefined(input.target) ?? (yield* updater.latest(method))
        const version = target.trim().replace(/^v/, "")
@@ -21,7 +21,7 @@ index af7c221..3a857dd 100644
          outro("Done")
          return
 diff --git a/packages/cli/src/services/updater.ts b/packages/cli/src/services/updater.ts
-index 736e8f8..8481cfc 100644
+index 13b18f7..ba5c019 100644
 --- a/packages/cli/src/services/updater.ts
 +++ b/packages/cli/src/services/updater.ts
 @@ -10,6 +10,7 @@ import { stripVTControlCharacters } from "node:util"
@@ -32,15 +32,15 @@ index 736e8f8..8481cfc 100644
  
  export const methods = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"] as const
  
-@@ -212,6 +213,7 @@ const make = Effect.gen(function* () {
+@@ -257,6 +258,7 @@ const make = Effect.gen(function* () {
    })
  
    const method = Effect.fnUntraced(function* () {
 +    if (TermuxBuild.installedByInstaller(executable)) return "curl"
-     if (executable === curlBinary) return "curl"
+     if (installedCurl) return "curl"
      if (installedFormula) return "brew"
      if (installedWinget) return "winget"
-@@ -273,6 +275,20 @@ const make = Effect.gen(function* () {
+@@ -318,6 +320,20 @@ const make = Effect.gen(function* () {
    }
  
    const release = Effect.fnUntraced(function* (method?: Method) {
@@ -61,7 +61,7 @@ index 736e8f8..8481cfc 100644
      const distribution = method === "brew" ? "homebrew" : "npm"
      // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
      const core = method === "brew" && installedFormula === "opencode"
-@@ -479,8 +495,8 @@ const make = Effect.gen(function* () {
+@@ -540,8 +556,8 @@ const make = Effect.gen(function* () {
            const installer = path.join(directory, "install")
            yield* runUpgrade({
              method,
@@ -74,7 +74,7 @@ index 736e8f8..8481cfc 100644
            })
 diff --git a/packages/cli/src/termux.ts b/packages/cli/src/termux.ts
 new file mode 100644
-index 0000000..dddeba5
+index 0000000..29802ca
 --- /dev/null
 +++ b/packages/cli/src/termux.ts
 @@ -0,0 +1,48 @@
